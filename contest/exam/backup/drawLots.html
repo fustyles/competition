@@ -17,6 +17,8 @@
 	.card h2 { margin: 0 0 12px; font-size: 17px; color: var(--brand); padding-left: 8px; border-left: 4px solid var(--brand); }
 	label.field { display: block; font-size: 14px; font-weight: bold; color: #374151; margin: 0 0 6px; }
 	input[type=text] { width: 100%; padding: 8px 10px; font-size: 15px; border: 1px solid #C9CFDD; border-radius: 8px; outline: none; font-family: inherit; }
+	select.num { width: 100%; padding: 8px 10px; font-size: 15px; border: 1px solid #C9CFDD; border-radius: 8px; outline: none; font-family: inherit; background: #fff; }
+	select.num:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(76,92,143,.18); }
 	input[type=text]:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(76,92,143,.18); }
 	.row-key { display: flex; gap: 12px; align-items: end; margin-bottom: 14px; }
 	.row-key > div { flex: 1; }
@@ -82,6 +84,14 @@
 				<label class="field" for="key">競賽代碼（加密金鑰）</label>
 				<input type="text" id="key" value="" spellcheck="false" autocomplete="off">
 			</div>
+			<div class="count">
+				<label class="field" for="totalSel">題目數</label>
+				<select id="totalSel" class="num"></select>
+			</div>
+			<div class="count">
+				<label class="field" for="countSel">抽出題數</label>
+				<select id="countSel" class="num"></select>
+			</div>
 		</div>
 		<table>
 			<thead><tr><th>題號</th><th>題目名稱</th><th>抽中</th></tr></thead>
@@ -89,13 +99,12 @@
 		</table>
 		<div class="btns">
 			<button type="button" class="primary" id="draw">🎲 亂數抽籤</button>
-			<button type="button" id="setTotal">🔢 設定題目數</button>
 			<button type="button" id="clearPick">清除勾選</button>
 			<button type="button" id="importNames">📄 匯入題目名稱</button>
 			<button type="button" id="clearNames">清空題目名稱</button>
 			<input type="file" id="importFile" accept=".txt,.csv,text/plain,text/csv" style="display:none">
 		</div>
-		<p class="note">匯入題目名稱：選擇 txt 或 csv 檔，每行一題，格式為「題號,題目名稱」（第一行若是標題列會自動略過；Excel 存的 csv 也可以）。<br>按「設定題目數」可調整題庫的題目數（1～12 題，預設 12 題）。按「亂數抽籤」時會詢問要抽幾題。也可以直接手動勾選題目（題數不限），抽籤後也能再勾選或取消，代碼會立即更新。題目名稱只存在這台電腦的瀏覽器中，方便下次開啟。</p>
+		<p class="note">匯入題目名稱：選擇 txt 或 csv 檔，每行一題，格式為「題號,題目名稱」（第一行若是標題列會自動略過；Excel 存的 csv 也可以）。<br>用「題目數」選單設定題庫的題目數（1～12 題，預設 10 題）；「抽出題數」選單的範圍會隨題目數改變，按「亂數抽籤」即依此題數抽出。也可以直接手動勾選題目（題數不限），抽籤後也能再勾選或取消，代碼會立即更新。題目名稱只存在這台電腦的瀏覽器中，方便下次開啟。</p>
 	</section>
 
 	<div class="side">
@@ -127,11 +136,10 @@
 	</div>
 </main>
 
-<div class="present" id="presentView" role="dialog" aria-label="競賽代碼與試題代碼">
+<div class="present" id="presentView" role="dialog" aria-label="試題代碼">
 	<button type="button" class="p-close" id="presentClose">關閉（Esc）</button>
-	<div class="p-title">請在登錄畫面輸入</div>
+	<div class="p-title">請在登錄畫面輸入試題代碼</div>
 	<div class="p-grid">
-		<div class="p-label">競賽代碼</div><div class="p-value" id="pKey"></div>
 		<div class="p-label">試題代碼</div><div class="p-value" id="pCode"></div>
 	</div>
 	<div class="p-tip">輸入時請仔細核對每一個字</div>
@@ -185,10 +193,11 @@ function qcDecode(code, key) {
 	var NAME_STORE = 'francis_qcode_tool_names';
 	var TOTAL_STORE = 'francis_qcode_tool_total';
 	var rowsEl = document.getElementById('rows');
-	var total = QC_TOTAL;   // 題庫題目數（1～12），畫面上列出的題數
+	var DEFAULT_TOTAL = 10;   // 預設列出的題目數（未曾設定過時使用）
+	var total = DEFAULT_TOTAL;   // 題庫題目數（1～12），畫面上列出的題數
 	try { var t0 = parseInt(localStorage.getItem(TOTAL_STORE), 10); if (t0 >= 1 && t0 <= QC_TOTAL) total = t0; } catch (e) {}
 	var keyEl = document.getElementById('key');
-	var lastCount = 5;   // 上次抽出的題數（下次詢問時的預設值）
+	var lastCount = 5;   // 抽出題數選單的預設值
 	var codeEl = document.getElementById('code'), chipsEl = document.getElementById('chips'), genMsg = document.getElementById('genMsg');
 	var names = [];
 	try { names = JSON.parse(localStorage.getItem(NAME_STORE) || '[]'); } catch (e) {}
@@ -219,34 +228,29 @@ function qcDecode(code, key) {
 
 	function nameOf(n) { return String(names[n - 1] || '').trim(); }
 	function picked() { return pickEls.filter(function (c) { return c.checked; }).map(function (c) { return Number(c.dataset.no); }); }
-	// 詢問要抽幾題；取消回傳 0
-	// 詢問 1～max 的數字；取消回傳 0
-	function askNumber(question, max, def) {
-		var msg = question + '（1～' + max + '）';
-		var v = String(def);
-		while (true) {
-			v = prompt(msg, v);
-			if (v === null) return 0;
-			var c = parseInt(toHalfDigits(v).trim(), 10);
-			if (c >= 1 && c <= max) return c;
-			msg = '請輸入 1～' + max + ' 的數字。\n' + question;
-		}
+	// ===== 題目數與抽出題數（下拉選單）=====
+	var totalSel = document.getElementById('totalSel'), countSel = document.getElementById('countSel');
+	for (var t = 1; t <= QC_TOTAL; t++) totalSel.add(new Option(t + ' 題', t));
+	// 抽出題數選單：範圍 1～目前題目數，盡量保留原本選的題數
+	function fillCountSel() {
+		var keep = Number(countSel.value) || lastCount;
+		countSel.innerHTML = '';
+		for (var c = 1; c <= total; c++) countSel.add(new Option(c + ' 題', c));
+		countSel.value = String(Math.min(keep, total));
 	}
-	function askCount() {
-		var c = askNumber('要從 ' + total + ' 題中抽出幾題？', total, Math.min(lastCount, total));
-		if (c) lastCount = c;
-		return c;
-	}
+	countSel.addEventListener('change', function () { lastCount = Number(countSel.value); });
+	function askCount() { return Number(countSel.value) || 0; }
 
 	// 設定題目數：重新列出題目（超出題數的勾選會取消，題目名稱保留）
-	document.getElementById('setTotal').addEventListener('click', function () {
-		var c = askNumber('題庫共有幾題？', QC_TOTAL, total);
+	totalSel.addEventListener('change', function () {
+		var c = Number(totalSel.value);
 		if (!c || c === total) return;
 		var lost = picked().filter(function (n) { return n > c; });
-		if (lost.length && !confirm('第 ' + lost.join('、') + ' 題目前已勾選，改為 ' + c + ' 題後將取消勾選，確定？')) return;
+		if (lost.length && !confirm('第 ' + lost.join('、') + ' 題目前已勾選，改為 ' + c + ' 題後將取消勾選，確定？')) { totalSel.value = String(total); return; }
 		total = c;
 		try { localStorage.setItem(TOTAL_STORE, String(total)); } catch (e) {}
 		buildRows();
+		fillCountSel();
 		update();
 	});
 	function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -375,13 +379,12 @@ function qcDecode(code, key) {
 		fr.readAsArrayBuffer(f);
 	});
 
-	// 顯示給考生：全螢幕大字顯示競賽代碼與試題代碼（不顯示題號）
+	// 顯示給考生：全螢幕大字只顯示試題代碼（不顯示競賽代碼與題號）
 	var presentEl = document.getElementById('presentView');
 	function openPresent() {
 		var key = keyEl.value.trim();
 		if (!key) { alert('請先輸入競賽代碼。'); keyEl.focus(); return; }
 		if (codeEl.classList.contains('empty')) { alert('請先抽籤或勾選題目，產生試題代碼。'); return; }
-		document.getElementById('pKey').textContent = key;
 		document.getElementById('pCode').textContent = codeEl.textContent;
 		presentEl.classList.add('show');
 		try { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); } catch (e) {}
@@ -414,6 +417,8 @@ function qcDecode(code, key) {
 	document.getElementById('vcode').addEventListener('keydown', function (e) { if (e.key === 'Enter') verify(); });
 
 	buildRows();
+	totalSel.value = String(total);
+	fillCountSel();
 	update();
 })();
 </script>
