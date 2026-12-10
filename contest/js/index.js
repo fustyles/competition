@@ -50,7 +50,7 @@ var QUESTION_META_KEY = 'francis_blockly_question_meta_standard';   // 目前題
 // ===== 考生與題目（全域變數）=====
 // examAccount：考生登錄成功時寫入（ExamLogin.unlock）
 // examName / examQuestionNo / examQuestionName：在題目清單點選「匯入題目」時寫入（selectExamQuestion）
-var examAccount      = '';   // 電腦代碼
+var examAccount      = '';   // 電腦編號
 var examName         = '';   // 題庫名稱，例如「國小組」
 var examQuestionNo   = '';   // 題號，例如「3」
 var examQuestionName = '';   // 題目名稱，例如「【一年級】撲滿裡的錢」
@@ -59,14 +59,14 @@ var examAllowedNos   = [];   // 試題代碼解密後的題號（字串陣列，
 
 // ===== 閒置清空：登錄時若距離上次使用超過 100 天，清空工作區積木與試題內容（含評分紀錄）=====
 var LAST_ACTIVE_KEY   = 'francis_last_active_standard';
-var LAST_ACCOUNT_KEY  = 'francis_last_account_standard';   // 上一位登錄的電腦代碼（電腦代碼不同時詢問是否清除資料）
+var LAST_ACCOUNT_KEY  = 'francis_last_account_standard';   // 上一位登錄的電腦編號（電腦編號不同時詢問是否清除資料）
 var INACTIVE_RESET_MS = 144000 * 60 * 1000;   // 要改時間只改這裡（分鐘 × 60 × 1000）
-// 在頁面載入時先讀出上次使用時間（登錄前不更新，避免輸入電腦代碼密碼時就被覆蓋）
+// 在頁面載入時先讀出上次使用時間（登錄前不更新，避免輸入電腦編號密碼時就被覆蓋）
 var lastActiveAtLoad = (function () {
 	try { return Number(localStorage.getItem(LAST_ACTIVE_KEY)) || 0; } catch (e) { return 0; }
 })();
 
-// 正式評分紀錄（依電腦代碼分開存放在 localStorage）
+// 正式評分紀錄（依電腦編號分開存放在 localStorage）
 var GRADING_STORAGE_PREFIX = 'francis_grading_records_standard_';
 var GRADING_MAX_RECORDS    = 300;
 
@@ -228,7 +228,10 @@ function runTimeoutHint() {
 
 // =====================================================
 //  考生登錄（鎖定畫面）
-//  開啟首頁即鎖定畫面，考生輸入「電腦代碼」、「競賽代碼」與「試題代碼」後送出。
+//  開啟首頁即鎖定畫面，考生輸入「試題代碼」後送出。
+//  「電腦編號」由 LOCK_ACCOUNT 決定：true＝鎖定為 DEFAULT_ACCOUNT，考生不可填寫；false＝欄位空白，由考生自行填寫。
+//  「競賽組別」依開啟網頁的時間自動選定且鎖定：上午＝國小組，下午＝國中組（兩組的值皆為 0000）。
+//  競賽組別的值即為競賽代碼。
 //  競賽代碼 = 加密試題的解密金鑰：系統逐一嘗試解密 list.js 中的每個題庫檔，
 //  能正確解密者加入題庫下拉選單；全部無法解密則提示競賽代碼錯誤。
 //  試題代碼 = 6 位數字，由後台「drawLots.html」以競賽代碼產生，記錄 1～12 題中抽中哪幾題：
@@ -238,14 +241,23 @@ function runTimeoutHint() {
 var ExamLogin = (function () {
 	var EXAM_DIR      = 'exam/';            // 題庫資料夾（與原本 loadExam 相同）
 	var ENCRYPTED_VAR = 'encryptedExam';    // 加密檔中的密文變數名稱
-	var DEFAULT_ACCOUNT  = 'kh001';         // 登錄畫面預設電腦代碼（不需要時改為 ''）
-	var DEFAULT_PASSWORD = '0000';          // 登錄畫面預設競賽代碼（不需要時改為 ''）
+	// ★ 是否鎖定電腦編號：true＝鎖定（使用下方 DEFAULT_ACCOUNT，考生不可填寫）；false＝不鎖定（欄位空白，考生自行填寫）
+	var LOCK_ACCOUNT     = true;
+	// ★ 電腦編號（只在鎖定時使用）：發給每位考生的離線檔案，請手動改成該考生的編號（1、2、3…）
+	var DEFAULT_ACCOUNT  = '1';
+	// 競賽組別（值＝競賽代碼＝題庫解密金鑰）。開啟網頁時間為上午（0:00～11:59）選國小組，下午（12:00 起）選國中組，考生不可更改
+	var CONTEST_GROUPS = [
+		{ name: '國中組', key: '0000' },
+		{ name: '國小組', key: '0000' }
+	];
+	// 回傳預設組別在 CONTEST_GROUPS 中的位置（兩組的值可能相同，所以用位置選取，不用值）
+	function defaultGroupIndex() { var n = new Date().getHours() < 12 ? '國小組' : '國中組'; for (var i = 0; i < CONTEST_GROUPS.length; i++) if (CONTEST_GROUPS[i].name === n) return i; return 0; }
 	// 登錄畫面預設試題代碼（此為競賽代碼 0000、第 1～6 題的代碼，不需要時改為 ''）
 	var DEFAULT_QUESTION_CODE = '790180';
 
 	var unlocked = null;      // [{ name, file, contest }]，登錄成功後才有值
 	var account  = '';
-	var resetReason = '';     // 'account'：與上一位電腦代碼不同且考生同意清除資料
+	var resetReason = '';     // 'account'：與上一位電腦編號不同且考生同意清除資料
 	var callbacks = [];
 	var overlay, docKeyBlocker;
 
@@ -404,7 +416,10 @@ var ExamLogin = (function () {
 			'#examLoginOverlay .el-head small{display:block;font-size:13px;font-weight:normal;opacity:.85;letter-spacing:0;margin-top:4px;}' +
 			'#examLoginOverlay form{padding:18px 22px 22px;margin:0;}' +
 			'#examLoginOverlay label{display:block;font-size:15px;font-weight:bold;color:#374151;margin:10px 0 6px;}' +
-			'#examLoginOverlay input{width:100%;box-sizing:border-box;padding:10px 12px;font-size:16px;border:1px solid #c7d2fe;border-radius:8px;outline:none;}' +
+			'#examLoginOverlay input,#examLoginOverlay select{width:100%;box-sizing:border-box;padding:10px 12px;font-size:16px;border:1px solid #c7d2fe;border-radius:8px;outline:none;}' +
+			'#examLoginOverlay select{font-family:inherit;font-weight:bold;letter-spacing:2px;}' +
+			'#examLoginOverlay input:disabled{background:#f3f4f6;color:#374151;-webkit-text-fill-color:#374151;opacity:1;cursor:not-allowed;}' +
+			'#examLoginOverlay select:disabled{background:#f3f4f6;color:#374151;opacity:1;cursor:not-allowed;}' +
 			'#examLoginOverlay input:focus{border-color:#7d8bb0;box-shadow:0 0 0 3px rgba(125,139,176,.25);}' +
 			'#examLoginOverlay input.el-code{font-family:Consolas,Menlo,"Courier New",monospace;font-size:20px;letter-spacing:6px;}' +
 			'#examLoginOverlay input.el-bad{border-color:#dc2626;background:#fef2f2;}' +
@@ -464,12 +479,14 @@ var ExamLogin = (function () {
 		overlay.setAttribute('aria-modal', 'true');
 		overlay.innerHTML =
 			'<div class="el-box">' +
-				'<div class="el-head">考生登錄<small>請輸入電腦代碼、競賽代碼與試題代碼後送出</small></div>' +
+				'<div class="el-head">考生登錄<small>' + (LOCK_ACCOUNT ? '請輸入試題代碼後送出' : '請輸入電腦編號與試題代碼後送出') + '</small></div>' +
 				'<form id="examLoginForm" autocomplete="off" novalidate>' +
-					'<label for="examLoginAccount">電腦代碼</label>' +
-					'<input id="examLoginAccount" type="text" autocomplete="off" spellcheck="false" class="el-code">' +
-					'<label for="examLoginPassword">競賽代碼</label>' +
-					'<input id="examLoginPassword" type="text" autocomplete="off" spellcheck="false" class="el-code">' +
+					'<label for="examLoginAccount">電腦編號</label>' +
+					'<input id="examLoginAccount" type="text" autocomplete="off" spellcheck="false" class="el-code"' + (LOCK_ACCOUNT ? ' disabled' : '') + '>' +
+					'<label for="examLoginPassword">競賽組別</label>' +
+					'<select id="examLoginPassword" disabled>' +
+						CONTEST_GROUPS.map(function (g) { return '<option value="' + g.key + '">' + g.name + '</option>'; }).join('') +
+					'</select>' +
 					'<label for="examLoginQuestionCode">試題代碼</label>' +
 					'<input id="examLoginQuestionCode" type="text" inputmode="numeric" placeholder="6 位數字" autocomplete="off" spellcheck="false" class="el-code">' +
 					'<div class="el-msg" id="examLoginMsg" aria-live="polite"></div>' +
@@ -487,40 +504,44 @@ var ExamLogin = (function () {
 		var accEl = overlay.querySelector('#examLoginAccount');
 		var pwdEl = overlay.querySelector('#examLoginPassword');
 		var qcEl  = overlay.querySelector('#examLoginQuestionCode');
-		accEl.value = DEFAULT_ACCOUNT;
-		pwdEl.value = DEFAULT_PASSWORD;
+		accEl.value = LOCK_ACCOUNT ? DEFAULT_ACCOUNT : '';   // 不鎖定時預設空白
+		var firstEl = LOCK_ACCOUNT ? null : accEl;   // 需要考生填寫的第一個欄位（鎖定時為試題代碼）
+		pwdEl.selectedIndex = defaultGroupIndex();
 		qcEl.value  = DEFAULT_QUESTION_CODE;
 		var msgEl = overlay.querySelector('#examLoginMsg');
 		var btnEl = overlay.querySelector('#examLoginSubmit');
 		var setMsg = function (t, wait) { msgEl.textContent = t; msgEl.className = 'el-msg' + (wait ? ' el-wait' : ''); };
-		var setDisabled = function (on) { btnEl.disabled = on; accEl.disabled = on; pwdEl.disabled = on; qcEl.disabled = on; };
+		var setDisabled = function (on) { btnEl.disabled = on; qcEl.disabled = on; if (!LOCK_ACCOUNT) accEl.disabled = on; };   // 競賽組別一律鎖定；電腦編號依 LOCK_ACCOUNT
 
-		[accEl, pwdEl, qcEl].forEach(function (el) {
+		firstEl = firstEl || qcEl;
+		(LOCK_ACCOUNT ? [qcEl] : [accEl, qcEl]).forEach(function (el) {
 			el.addEventListener('input', function () { el.classList.remove('el-bad'); setMsg(''); });
 		});
 
 		overlay.querySelector('#examLoginForm').addEventListener('submit', function (e) {
 			e.preventDefault();
-			var acc = accEl.value.trim();
+			// 鎖定時以設定值為準，不讀取畫面上的值；不鎖定時讀取考生填寫的值
+			var acc = LOCK_ACCOUNT ? DEFAULT_ACCOUNT : accEl.value.trim();
 			var pwd = pwdEl.value;
 			var qc  = qcEl.value.trim();
-			accEl.classList.toggle('el-bad', !acc);
-			pwdEl.classList.toggle('el-bad', !pwd);
+			if (!LOCK_ACCOUNT) accEl.classList.toggle('el-bad', !acc);
 			qcEl.classList.toggle('el-bad', !qc);
-			if (!acc || !pwd || !qc) {
-				var miss = [!acc && '電腦代碼', !pwd && '競賽代碼', !qc && '試題代碼'].filter(Boolean);
+			if (!acc || !qc) {
+				var miss = [!acc && '電腦編號', !qc && '試題代碼'].filter(Boolean);
 				setMsg('請輸入' + miss.join('、'));
-				(!acc ? accEl : !pwd ? pwdEl : qcEl).focus();
+				(!acc && !LOCK_ACCOUNT ? accEl : qcEl).focus();
 				return;
 			}
 			setDisabled(true);
 			setMsg('驗證中，請稍候…', true);
 			var badField = null;   // 驗證失敗時要清空並重新輸入的欄位
+			var groupName = pwdEl.options[pwdEl.selectedIndex].text;
 			verify(pwd).then(function (list) {
+				// 只保留與競賽組別同名的題庫（list.js 的 name），考生看不到其他組別的題目
+				list = list.filter(function (exam) { return exam.name === groupName; });
 				if (!list.length) {
-					setMsg('競賽代碼輸入錯誤，請重新輸入');
-					pwdEl.classList.add('el-bad');
-					badField = pwdEl;
+					// 競賽組別由系統鎖定，無法解密表示此組別的題庫尚未備妥，請監考人員處理
+					setMsg('找不到「' + groupName + '」的題庫，請洽監考人員');
 					return;
 				}
 				// 試題代碼：以競賽代碼解密取得題號，各題庫只保留這些題目
@@ -542,14 +563,14 @@ var ExamLogin = (function () {
 				var lastAcc = '';
 				try { lastAcc = localStorage.getItem(LAST_ACCOUNT_KEY) || ''; } catch (e2) {}
 				if (lastAcc && lastAcc !== acc) {
-					// 與上一位電腦代碼不同：不論間隔多久都先詢問，同意才清除資料並登錄
+					// 與上一位電腦編號不同：不論間隔多久都先詢問，同意才清除資料並登錄
 					return askAccountSwitch(lastAcc, acc).then(function (ok) {
 						if (ok) {
 							resetReason = 'account';
 							unlock(acc, list, pwd, nos);
 						} else {
-							setMsg('已取消登錄，請重新輸入電腦代碼、競賽代碼與試題代碼');
-							setTimeout(function () { accEl.focus(); accEl.select(); }, 0);
+							setMsg(LOCK_ACCOUNT ? '已取消登錄，請重新輸入試題代碼' : '已取消登錄，請重新輸入電腦編號與試題代碼');
+							setTimeout(function () { firstEl.focus(); firstEl.select(); }, 0);
 						}
 					});
 				}
@@ -561,23 +582,23 @@ var ExamLogin = (function () {
 				if (!unlocked) {
 					setDisabled(false);
 					if (badField) { badField.value = ''; badField.focus(); }
-					else if (!resetReason && msgEl.textContent.indexOf('已取消') !== 0) pwdEl.focus();
+					else if (!resetReason && msgEl.textContent.indexOf('已取消') !== 0) firstEl.focus();
 				}
 			});
 		});
 
-		setTimeout(function () { accEl.focus(); accEl.select(); }, 0);
+		setTimeout(function () { firstEl.focus(); firstEl.select(); }, 0);
 	}
 
-	// 在登錄視窗內顯示「電腦代碼不同」確認畫面；回傳 Promise<boolean>（true＝清除資料並登錄）
+	// 在登錄視窗內顯示「電腦編號不同」確認畫面；回傳 Promise<boolean>（true＝清除資料並登錄）
 	function askAccountSwitch(lastAcc, acc) {
 		return new Promise(function (resolve) {
 			var form = overlay.querySelector('#examLoginForm');
 			var panel = document.createElement('div');
 			panel.className = 'el-confirm';
 			panel.innerHTML =
-				'<div class="el-confirm-text">此電腦上一位登錄的電腦代碼是 <b class="el-prev"></b>，' +
-				'與本次登錄的電腦代碼 <b class="el-now"></b> 不同。' +
+				'<div class="el-confirm-text">此電腦上一位登錄的電腦編號是 <b class="el-prev"></b>，' +
+				'與本次登錄的電腦編號 <b class="el-now"></b> 不同。' +
 				'<span class="el-confirm-warn">繼續登錄將清除工作區積木、試題內容與所有評分紀錄，且無法復原。</span></div>' +
 				'<button type="button" class="el-danger">清除資料並登錄</button>' +
 				'<button type="button" class="el-cancel">取消，回到登錄畫面</button>';
@@ -598,7 +619,7 @@ var ExamLogin = (function () {
 
 	function unlock(acc, list, key, nos) {
 		account = acc;
-		examAccount = acc;   // 全域變數：電腦代碼
+		examAccount = acc;   // 全域變數：電腦編號
 		examKey = key;       // 全域變數：競賽代碼（加密／解密積木結構檔用）
 		examAllowedNos = nos || [];   // 全域變數：試題代碼中的題號
 		try { localStorage.setItem(LAST_ACCOUNT_KEY, acc); } catch (e) {}
@@ -609,7 +630,7 @@ var ExamLogin = (function () {
 
 		var badge = document.createElement('div');
 		badge.id = 'examLoginBadge';
-		badge.textContent = '電腦代碼：' + acc;
+		badge.textContent = '電腦編號：' + acc;
 		document.body.appendChild(badge);
 
 		callbacks.splice(0).forEach(function (cb) {
@@ -631,7 +652,7 @@ var ExamLogin = (function () {
 		ov.setAttribute('aria-labelledby', 'examRulesTitle');
 		ov.innerHTML =
 			'<div class="er-box">' +
-				'<div class="er-head"><h2 id="examRulesTitle">作答說明：輸入與輸出規則</h2><p>開始作答前請詳細閱讀，未依規則輸入或輸出將影響計分。</p></div>' +
+				'<div class="er-head"><h2 id="examRulesTitle">作答說明</h2><p>開始作答前請詳細閱讀，未依規則作答將影響計分。</p></div>' +
 				'<div class="er-body">' +
 					'<div class="er-rule"><div class="er-num">1</div><div class="er-text"><h3>先全部輸入，再全部輸出</h3>' +
 						'程式必須依照試題所列的資料順序，先依序輸入全部的輸入值，再依序輸出全部的輸出值，<b>輸入與輸出不可穿插</b>。' +
@@ -645,6 +666,10 @@ var ExamLogin = (function () {
 						'</table><div class="er-flow"><b>執行順序</b>' +
 							chip('er-in', '輸入 3') + arrow + chip('er-in', '輸入 45') + arrow + chip('er-in', '輸入 75') + arrow + chip('er-in', '輸入 90') + arrow +
 							chip('er-out', '輸出 2') + arrow + chip('er-out', '輸出 70') +
+						'</div></div>' +
+					'<div class="er-rule"><div class="er-num">3</div><div class="er-text"><h3>程式須在 ' + Math.round(RUN_TIMEOUT_MS / 1000) + ' 秒內執行完成</h3>' +
+						'進行評分時，程式執行時間的上限為 ' + Math.round(RUN_TIMEOUT_MS / 1000) + ' 秒，超過時間系統會強制停止程式。' +
+						'<span class="er-warn">若程式無法在 ' + Math.round(RUN_TIMEOUT_MS / 1000) + ' 秒內執行完成，該題不予計分。</span>' +
 						'</div></div>' +
 				'</div>' +
 				'<div class="er-foot"><button type="button" id="examRulesOk">我已了解，開始作答</button></div>' +
@@ -2088,7 +2113,7 @@ document.addEventListener('DOMContentLoaded', function() {
 		}
 	}
 
-	// 儲存積木結構檔：先進行正式評分，再把「電腦代碼;題號;分數」寫入 xml 的 record 屬性
+	// 儲存積木結構檔：先進行正式評分，再把「電腦編號;題號;分數」寫入 xml 的 record 屬性
 	document.getElementById('button_save_xml').onclick = async function () {
 		try {
 			if (gradingBusy) return;
@@ -2424,21 +2449,12 @@ document.addEventListener('DOMContentLoaded', function() {
 	// =====================================================
 	var QUESTION_TABS = { question: 'question_input', output: 'iframe_output', grade: 'grade_panel' };
 
-	// 各頁籤面板的捲動位置：面板隱藏後再顯示時，瀏覽器可能把捲軸歸零，切換時自行記住並還原
-	var questionTabScroll = {};
-
 	function showQuestionTab(name) {
 		if (!QUESTION_TABS[name]) name = 'question';
 		Object.keys(QUESTION_TABS).forEach(function (k) {
 			var panel = document.getElementById(QUESTION_TABS[k]);
-			if (panel && panel.classList.contains('qtab-active') && k !== name) questionTabScroll[k] = panel.scrollTop;
-		});
-		Object.keys(QUESTION_TABS).forEach(function (k) {
-			var panel = document.getElementById(QUESTION_TABS[k]);
 			if (panel) panel.classList.toggle('qtab-active', k === name);
 		});
-		var shown = document.getElementById(QUESTION_TABS[name]);
-		if (shown && questionTabScroll[name] != null) shown.scrollTop = questionTabScroll[name];
 		document.querySelectorAll('#question_tabs .qtab').forEach(function (b) {
 			b.classList.toggle('active', b.getAttribute('data-tab') === name);
 		});
@@ -2466,7 +2482,6 @@ document.addEventListener('DOMContentLoaded', function() {
 		var qi = document.getElementById('question_input');
 		qi.innerHTML = btn.getAttribute('data-q');
 		qi.scrollTop = 0;
-		questionTabScroll.question = 0;   // 新題目從頂端開始
 		saveQuestionToStorage();   // 立即儲存題目內容（含測資）與題號，不等 3 秒
 		toggleImportQuestionForm(false);
 		resetOutput();
@@ -2588,7 +2603,7 @@ document.addEventListener('DOMContentLoaded', function() {
 		});
 	}
 
-	// 目前工作區的 xml 文字；record = "電腦代碼;題號;分數"（null 表示未評分）
+	// 目前工作區的 xml 文字；record = "電腦編號;題號;分數"（null 表示未評分）
 	function workspaceXmlText(result) {
 		var xml = Blockly.Xml.workspaceToDom(workspace);
 		xml.setAttribute('platform', scratchStyle ? 'scratch' : 'blockly');
@@ -2605,7 +2620,7 @@ document.addEventListener('DOMContentLoaded', function() {
 		return Blockly.Xml.domToText(xml);
 	}
 
-	// ---------- 評分紀錄（localStorage，依電腦代碼分開）----------
+	// ---------- 評分紀錄（localStorage，依電腦編號分開）----------
 	function gradingKey() { return GRADING_STORAGE_PREFIX + (examAccount || '_'); }
 
 	function loadGradingRecords() {
@@ -2735,7 +2750,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			if (result.status === 'ok') {
 				result.cases.forEach(function (c) { if (c.pass) result.score += c.score; });
 			}
-			result.xml = workspaceXmlText(result);   // 評分當時的積木結構（含 record="電腦代碼;題號;分數"）
+			result.xml = workspaceXmlText(result);   // 評分當時的積木結構（含 record="電腦編號;題號;分數"）
 			result.id = result.time + '_' + Math.random().toString(36).slice(2, 8);
 
 			saveGradingRecord(result);
@@ -2971,7 +2986,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			localStorage.removeItem(WORKSPACE_STORAGE_KEY);
 			localStorage.removeItem(QUESTION_STORAGE_KEY);
 			localStorage.removeItem(QUESTION_META_KEY);
-			// 評分紀錄：清除此瀏覽器中所有電腦代碼的紀錄
+			// 評分紀錄：清除此瀏覽器中所有電腦編號的紀錄
 			Object.keys(localStorage)
 				.filter(function (k) { return k.indexOf(GRADING_STORAGE_PREFIX) === 0; })
 				.forEach(function (k) { localStorage.removeItem(k); });
@@ -3047,9 +3062,9 @@ document.addEventListener('DOMContentLoaded', function() {
 		whenAppReady(function () {
 			var idle = Date.now() - lastActiveAtLoad;
 			if (ExamLogin.resetReason() === 'account') {
-				// 與上一位電腦代碼不同，考生已同意清除
+				// 與上一位電腦編號不同，考生已同意清除
 				resetSessionData();
-				showToast('已切換電腦代碼，先前的工作區積木、試題內容與評分紀錄已清除。');
+				showToast('已切換電腦編號，先前的工作區積木、試題內容與評分紀錄已清除。');
 			} else if (!lastActiveAtLoad || idle > INACTIVE_RESET_MS || idle < 0) {
 				resetSessionData();
 				if (lastActiveAtLoad) showToast('距離上次使用已超過 ' + (function (m) { return m % 1440 === 0 ? (m / 1440) + ' 天' : m % 60 === 0 ? (m / 60) + ' 小時' : m + ' 分鐘'; })(Math.round(INACTIVE_RESET_MS / 60000)) + '，已清空工作區積木與試題內容。');
@@ -3076,14 +3091,14 @@ document.addEventListener('DOMContentLoaded', function() {
         if (RunWatch.isActive()) return;   // 執行或評分中
         document.getElementById('javascript_content').style.display = "block";
 
-        // 不在這裡切換頁籤：等程式執行完畢（成功、錯誤、逾時或手動停止）才由 runCode() 切換到「執行結果」
+        // 先切換到「執行結果」頁籤，缺少開始積木時才看得到提示訊息
+        showQuestionTab('output');
 
         if (scratchStyle) {
             const topBlocks = workspace.getBlocksByType("javascript_start_scratch", false); 
             if (topBlocks.length!=1) {
                 toggleConsoleForm(false);
                 iframeWrite("iframe_output", Blockly.Msg["JAVASCRIPT_START_ALERT_SCRATCH"]);
-                showQuestionTab('output');   // 缺少開始積木：不會執行，直接顯示提示訊息
                 //alert(Blockly.Msg["JAVASCRIPT_START_ALERT_SCRATCH"]);
                 if (topBlocks.length==0) {
                     var xml = '<block type="javascript_start_scratch" x="10" y="10"></block>';
@@ -3102,14 +3117,11 @@ document.addEventListener('DOMContentLoaded', function() {
             toggleConsoleForm(false);
 
         document.getElementById('javascript_content').style.display = "block";
-        // reloadZoom() 會把題目捲回最頂端：先記下目前捲動位置，執行後保持原位
-        var qiEl = document.getElementById("question_input");
-        var qiScroll = qiEl.scrollTop;
         reloadZoom();	
-        qiEl.style.height = "35%";
+        document.getElementById("question_input").style.height = "35%";
         document.getElementById("iframe_output").style.height = "60%";
-        qiEl.scrollTop = qiScroll;
 
+        showQuestionTab('output');
         document.getElementById('iframe_output').innerHTML = "";
         stopCode();
         setTimeout(function(){
@@ -3173,7 +3185,7 @@ document.addEventListener('DOMContentLoaded', function() {
 						// 以競賽代碼（examKey）解密後載入；未加密的舊 xml 檔也可直接載入
 						var xmlText = decryptWorkspaceFile(event.target.result);
 						if (xmlText === null) {
-							alert('無法開啟：此檔案不是以目前競賽代碼加密的積木結構檔。');
+							alert('無法開啟：此檔案不是目前競賽組別的積木結構檔。');
 							return;
 						}
 						try {
