@@ -1675,6 +1675,8 @@ document.addEventListener('DOMContentLoaded', function() {
 			'</style>';
 		iframe.contentWindow.document.write(scrollbarStyle + iframe_code);
 		iframe.contentWindow.document.close();
+		// 執行結果區（含執行中的隱藏 iframe）也要擋開發者工具快速鍵與右鍵選單
+		if (window.__guardDocument) window.__guardDocument(iframe.contentWindow.document);
 		// 執行結果區取得焦點時，Ctrl+Delete 仍可清除暫存資料
 		if (iframe_id === 'iframe_output') {
 			try { iframe.contentWindow.document.addEventListener('keydown', onClearKey, true); } catch (e) {}
@@ -1822,9 +1824,9 @@ document.addEventListener('DOMContentLoaded', function() {
 		finished = true;
 		RunWatch.finish();
 		container.remove();               // 清除執行中的 iframe
+		showQuestionTab('output');        // 執行結束才切換到「執行結果」
 		iframeWrite("iframe_output", html);
 		if (note) consoleMirror('<span style="color:#B91C1C;font-weight:bold;">' + note + '</span>', true);
-		showQuestionTab('output');
 	  };
 
 	  // 逾時：強制停止並提示
@@ -2688,7 +2690,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (RunWatch.isActive()) return;   // 執行或評分中
         document.getElementById('javascript_content').style.display = "block";
 
-        // 不在這裡切換頁籤：等程式執行完畢（成功、錯誤、逾時或手動停止）才由 runCode() 切換到「執行結果」
+        // 執行期間停留在「題目」頁籤（輸入資料時可對照題目），執行完畢（成功、錯誤、逾時或手動停止）才由 runCode() 切換到「執行結果」
+        showQuestionTab('question');
 
         if (scratchStyle) {
             const topBlocks = workspace.getBlocksByType("javascript_start_scratch", false); 
