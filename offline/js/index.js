@@ -2063,6 +2063,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
 	// 各頁籤面板的捲動位置：面板隱藏後再顯示時，瀏覽器可能把捲軸歸零，切換時自行記住並還原
 	var questionTabScroll = {};
+	// 題目區捲動時隨時記下位置（只在看得到時記錄；隱藏的元素 scrollTop 會是 0）
+	(function () {
+		var qi = document.getElementById('question_input');
+		if (qi) qi.addEventListener('scroll', function () {
+			if (qi.offsetParent !== null) questionTabScroll.question = qi.scrollTop;
+		}, { passive: true });
+	})();
 
 	function showQuestionTab(name) {
 		if (!QUESTION_TABS[name]) name = 'question';
@@ -2719,11 +2726,11 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('javascript_content').style.display = "block";
         // reloadZoom() 會把題目捲回最頂端：先記下目前捲動位置，執行後保持原位
         var qiEl = document.getElementById("question_input");
-        var qiScroll = qiEl.scrollTop;
+        var qiScroll = (qiEl.offsetParent !== null && qiEl.scrollTop > 0) ? qiEl.scrollTop : questionTabScroll.question;
         reloadZoom();	
         qiEl.style.height = "35%";
         document.getElementById("iframe_output").style.height = "60%";
-        qiEl.scrollTop = qiScroll;
+        if (qiScroll != null) { qiEl.scrollTop = qiScroll; questionTabScroll.question = qiScroll; }
 
         document.getElementById('iframe_output').innerHTML = "";
         stopCode();
