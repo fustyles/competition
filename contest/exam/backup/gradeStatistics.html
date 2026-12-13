@@ -84,7 +84,7 @@
 
 	<section class="card" id="secTotal" hidden>
 		<div class="sec-head">
-			<h2>總成績<small>依電腦代碼排序</small></h2>
+			<h2>總成績<small>依組別分組，組內依總分由高到低排序</small></h2>
 			<button class="ghost" id="csvTotal">下載 CSV</button>
 		</div>
 		<div class="scroll"><table id="tTotal"></table></div>
@@ -291,7 +291,11 @@
 			};
 		});
 		var qCount = groups.reduce(function (n, g) { return n + g.questions.length; }, 0);
-		return { students: list, groups: groups, qCount: qCount, rowCount: recs.length };
+		// 總成績排序：競賽代碼 → 競賽組別 → 總分（高到低）→ 同分時依電腦代碼
+		var totalList = list.slice().sort(function (a, b) {
+			return natural(a.contest, b.contest) || natural(a.group, b.group) || (b.total - a.total) || natural(a.account, b.account);
+		});
+		return { students: list, totalList: totalList, groups: groups, qCount: qCount, rowCount: recs.length };
 	}
 
 	// ---------- 畫面 ----------
@@ -351,7 +355,7 @@
 
 		// 總成績
 		var t = '<thead><tr>' + leadHead + '<th>作答題數</th><th>總分</th><th>最後評分時間</th></tr></thead><tbody>';
-		a.students.forEach(function (s) {
+		a.totalList.forEach(function (s) {
 			t += '<tr>' + lead(s) + '<td>' + s.answered + '</td><td class="total">' + s.total + '</td><td>' + esc(s.lastText) + '</td></tr>';
 		});
 		$('tTotal').innerHTML = t + '</tbody>';
@@ -391,7 +395,7 @@
 	$('csvTotal').onclick = function () {
 		if (!current) return;
 		var rows = [['競賽代碼', '電腦代碼', '競賽組別', '作答題數', '總分', '最後評分時間']];
-		current.students.forEach(function (s) { rows.push([s.contest, s.account, s.group, s.answered, s.total, s.lastText]); });
+		current.totalList.forEach(function (s) { rows.push([s.contest, s.account, s.group, s.answered, s.total, s.lastText]); });
 		download('總成績.csv', rows);
 	};
 
