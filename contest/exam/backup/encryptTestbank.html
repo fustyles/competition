@@ -98,6 +98,12 @@
       不支援選擇資料夾的瀏覽器（Chrome / Edge 以外）會改以下載方式輸出。
     </div>
     <label class="chk"><input id="dlMode" type="checkbox"> 不選資料夾，直接以下載方式輸出</label>
+    <label class="chk"><input id="encTestData" type="checkbox" checked> 評分測資另外加密（雙層加密，建議勾選）</label>
+    <div class="hint">
+      勾選時，會先把試題檔中每一筆評分測資 <code>{"data": [["輸入;…;輸出", 配分], …]}</code> 單獨加密成 <code>"enc:密文"</code>，再將整個檔案加密。<br>
+      考生登錄後題庫雖然解開，題目與 localStorage 中的測資仍是密文；只有按「正式評分」時才在記憶體中解密比對。<br>
+      內層金鑰＝該檔金鑰＋固定字串 <code>TESTDATA_PEPPER</code>，必須與競賽平台 <code>js/index.js</code> 中的設定完全相同。
+    </div>
   </div>
 
   <div class="card">
@@ -450,6 +456,79 @@ d[k>>>24]^e[n>>>16&255]^j[g>>>8&255]^l[h&255]^c[p++],n=d[n>>>24]^e[g>>>16&255]^j
   }
   $('showKey').onchange = applyShowKey;
 
+  // ---------- 評分測資加密（內層）----------
+  // 必須與競賽平台 js/index.js 的 TESTDATA_PREFIX、TESTDATA_PEPPER、testdataPassphrase() 完全相同
+  const TESTDATA_PREFIX = 'enc:';
+  const TESTDATA_PEPPER = 'FrancisBlocks|TestData|v1';
+  const testdataPassphrase = (key) => 'TC|' + key + '|' + TESTDATA_PEPPER;
+
+  // 找出原始碼中所有 {"data": …} 區塊（括號配對，與平台 parseGradingData 相同），回傳 [{ start, end }]
+  // 位於 // 註解行中的（例如格式說明）不算
+  function findDataBlocks(src) {
+    const blocks = [], re = /\{\s*"data"\s*:/g;
+    let m;
+    while ((m = re.exec(src))) {
+      const lineStart = src.lastIndexOf('\n', m.index) + 1;
+      if (/^\s*\/\//.test(src.slice(lineStart, m.index))) continue;
+      let depth = 0, inStr = false, end = -1;
+      for (let i = m.index; i < src.length; i++) {
+        const ch = src[i];
+        if (inStr) { if (ch === '\\') i++; else if (ch === '"') inStr = false; continue; }
+        if (ch === '"') inStr = true;
+        else if (ch === '{' || ch === '[') depth++;
+        else if (ch === '}' || ch === ']') { depth--; if (depth === 0) { end = i; break; } }
+      }
+      if (end < 0) throw new Error('第 ' + (blocks.length + 1) + ' 個評分資料區塊括號不完整');
+      blocks.push({ start: m.index, end: end + 1 });
+      re.lastIndex = end + 1;
+    }
+    return blocks;
+  }
+
+  // 把原始碼中每一筆測資加密成 "enc:密文"；已加密的維持不變。回傳 { text, blocks, cases }
+  function encryptTestData(src, key, C) {
+    C = C || state.CryptoJS;
+    const pass = testdataPassphrase(key);
+    const blocks = findDataBlocks(src);
+    let out = '', last = 0, cases = 0;
+    blocks.forEach((b, bi) => {
+      const seg = src.slice(b.start, b.end);
+      // 測資位於 JS 樣板字串中：含反斜線或 ${ 時，原始碼文字與執行後的字串可能不同，無法安全處理
+      if (/\\|\$\{/.test(seg)) throw new Error('第 ' + (bi + 1) + ' 個評分資料區塊含有反斜線或 ${，請改寫後再加密：' + seg.slice(0, 60));
+      let obj;
+      try { obj = JSON.parse(seg); } catch (e) { throw new Error('第 ' + (bi + 1) + ' 個評分資料區塊不是正確的 JSON：' + seg.slice(0, 60)); }
+      if (!Array.isArray(obj.data)) throw new Error('第 ' + (bi + 1) + ' 個評分資料區塊缺少 data 陣列');
+      obj.data = obj.data.map((item) => {
+        const arr = Array.isArray(item) ? item.slice() : [item];
+        const plain = String(arr[0] == null ? '' : arr[0]).trim();
+        if (plain === '' || plain.indexOf(TESTDATA_PREFIX) === 0) return Array.isArray(item) ? arr : arr[0];
+        const cipher = TESTDATA_PREFIX + C.AES.encrypt(plain, pass).toString();
+        if (C.AES.decrypt(cipher.slice(TESTDATA_PREFIX.length), pass).toString(C.enc.Utf8) !== plain) throw new Error('測資加密驗證失敗：' + plain);
+        cases++;
+        arr[0] = cipher;
+        return Array.isArray(item) ? arr : arr[0];
+      });
+      const json = '{"data": [' + obj.data.map((x) => JSON.stringify(x)).join(', ') + ']}';
+      out += src.slice(last, b.start) + json;
+      last = b.end;
+    });
+    out += src.slice(last);
+    return { text: out, blocks: blocks.length, cases };
+  }
+
+  // 檢查加密後的原始碼中已沒有明碼測資
+  function countPlainTestData(src) {
+    let n = 0;
+    findDataBlocks(src).forEach((b) => {
+      (JSON.parse(src.slice(b.start, b.end)).data || []).forEach((item) => {
+        const t = String(Array.isArray(item) ? item[0] : item).trim();
+        if (t && t.indexOf(TESTDATA_PREFIX) !== 0) n++;
+      });
+    });
+    return n;
+  }
+  window.encryptTestbankTools = { encryptTestData, countPlainTestData, testdataPassphrase };   // 供測試使用
+
   // ---------- 加密 ----------
   function buildOutput(cipher, varName, item) {
     return `// ${item.name || item.file}（已加密，請以此檔專屬的金鑰解密後執行）\n` +
@@ -541,8 +620,16 @@ d[k>>>24]^e[n>>>16&255]^j[g>>>8&255]^l[h&255]^c[p++],n=d[n>>>24]^e[g>>>16&255]^j
       st.className = 's-wait'; st.textContent = '處理中…';
       try {
         const key = keys[i];
-        const src = await readText(it.file);
-        $('sz' + i).textContent = fmtSize(new Blob([src]).size);
+        const raw = await readText(it.file);
+        $('sz' + i).textContent = fmtSize(new Blob([raw]).size);
+        let src = raw;
+        if ($('encTestData').checked) {
+          const r = encryptTestData(raw, key, C);
+          if (countPlainTestData(r.text)) throw new Error('仍有未加密的測資');
+          src = r.text;
+          if (r.blocks) log(`　${it.file}：${r.blocks} 題的評分資料，共 ${r.cases} 筆測資已另外加密`);
+          else log(`⚠ ${it.file}：找不到評分資料 {"data": …}，只做整檔加密`, 'warn');
+        }
         const cipher = C.AES.encrypt(src, key).toString();
         // 立即解密驗證
         const back = C.AES.decrypt(cipher, key).toString(C.enc.Utf8);
