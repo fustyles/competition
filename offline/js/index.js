@@ -3259,3 +3259,20 @@ if (typeof require !== "undefined") {
 
 	// Server: http://127.0.0.1:3000
 }
+
+// ---------- 試題區可用 Ctrl+C 複製文字 ----------
+//  Blockly 會把 Ctrl+C / ⌘C 當成「複製積木」並取消瀏覽器的預設動作，
+//  只要工作區有選取的積木，試題區反白的文字就複製不了。
+//  這裡在事件傳到 Blockly 之前先檢查：有反白文字、而且不在積木工作區裡時，交給瀏覽器複製文字。
+(function () {
+	window.addEventListener('keydown', function (e) {
+		if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+		if ((e.key || '').toLowerCase() !== 'c' && e.keyCode !== 67) return;
+		var sel = window.getSelection ? window.getSelection() : null;
+		if (!sel || sel.isCollapsed || !String(sel).trim()) return;
+		var node = sel.anchorNode;
+		var el = node && (node.nodeType === 1 ? node : node.parentElement);
+		if (!el || el.closest('#root, .blocklyWidgetDiv, .blocklyDropDownDiv')) return;   // 積木工作區內維持複製積木
+		e.stopPropagation();   // 不讓 Blockly 處理；不呼叫 preventDefault，瀏覽器照常複製反白文字
+	}, true);
+})();
