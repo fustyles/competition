@@ -82,7 +82,7 @@
       </div>
       <div id="keySummary" class="hint"></div>
     </div>
-    <div class="hint">規則：每個檔案都必須有金鑰、兩次輸入一致、前後不可有空白，且<b>所有檔案的金鑰不可相同</b>（大小寫視為不同字元）。<br>
+    <div class="hint">規則：每個檔案都必須有金鑰、兩次輸入一致、前後不可有空白（大小寫視為不同字元）。預設金鑰為 <code>0000</code>，各檔可使用相同金鑰。<br>
       請妥善保存每個金鑰；遺失金鑰將無法解密該組試題。匯出的金鑰清單請勿與加密檔放在一起。</div>
   </div>
 
@@ -102,7 +102,7 @@
     <div class="hint">
       勾選時，會先把試題檔中每一筆評分測資 <code>{"data": [["輸入;…;輸出", 配分], …]}</code> 單獨加密成 <code>"enc:密文"</code>，再將整個檔案加密。<br>
       考生登錄後題庫雖然解開，題目與 localStorage 中的測資仍是密文；只有按「正式評分」時才在記憶體中解密比對。<br>
-      內層金鑰＝該檔金鑰＋固定字串 <code>TESTDATA_PEPPER</code>，必須與競賽平台 <code>js/index.js</code> 中的設定完全相同。
+      內層密碼與外層密碼相同，都是該檔金鑰（例如 <code>0000</code>），必須與競賽平台 <code>js/index.js</code> 的 <code>testdataPassphrase()</code> 一致。
     </div>
   </div>
 
@@ -315,8 +315,8 @@ d[k>>>24]^e[n>>>16&255]^j[g>>>8&255]^l[h&255]^c[p++],n=d[n>>>24]^e[g>>>16&255]^j
     state.examList.forEach((it, i) => {
       const tr = document.createElement('tr');
       tr.innerHTML = `<td>${esc(it.name || '')}</td><td><code>${esc(it.file)}</code></td>
-        <td><input id="k${i}" class="kin" type="${type}" autocomplete="new-password" placeholder="金鑰"></td>
-        <td><input id="kc${i}" class="kin" type="${type}" autocomplete="new-password" placeholder="再輸入一次"></td>
+        <td><input id="k${i}" class="kin" type="${type}" autocomplete="new-password" placeholder="金鑰" value="${DEFAULT_KEY}"></td>
+        <td><input id="kc${i}" class="kin" type="${type}" autocomplete="new-password" placeholder="再輸入一次" value="${DEFAULT_KEY}"></td>
         <td id="km${i}" class="msg s-wait">未輸入</td>`;
       tb.appendChild(tr);
     });
@@ -331,20 +331,12 @@ d[k>>>24]^e[n>>>16&255]^j[g>>>8&255]^l[h&255]^c[p++],n=d[n>>>24]^e[g>>>16&255]^j
     if (!list.length) return false;
     const keys = list.map((_, i) => $('k' + i).value);
     const confs = list.map((_, i) => $('kc' + i).value);
-    const count = new Map();
-    keys.forEach(k => k && count.set(k, (count.get(k) || 0) + 1));
-
-    let allOk = true, dupCount = 0, okN = 0;
+    let allOk = true, okN = 0;
     list.forEach((it, i) => {
       const k = keys[i], c = confs[i];
       let msg = '', ok = false, keyBad = false;
       if (!k)                              msg = '未輸入';
       else if (k !== k.trim())           { msg = '前後不可有空白'; keyBad = true; }
-      else if (count.get(k) > 1) {
-        keyBad = true;
-        const others = list.map((x, j) => (j !== i && keys[j] === k) ? (x.name || x.file) : null).filter(Boolean);
-        msg = '與「' + others.join('、') + '」相同'; dupCount++;
-      }
       else if (!c)                         msg = '請再輸入一次';
       else if (k !== c)                    msg = '兩次輸入不一致';
       else { msg = '✔ 可用'; ok = true; }
@@ -356,8 +348,7 @@ d[k>>>24]^e[n>>>16&255]^j[g>>>8&255]^l[h&255]^c[p++],n=d[n>>>24]^e[g>>>16&255]^j
       $('kc' + i).className = 'kin ' + (!c ? '' : (ok ? 'good' : 'bad'));
       if (ok) okN++;
     });
-    $('keySummary').innerHTML = `已完成 ${okN} / ${list.length} 個檔案的金鑰設定` +
-      (dupCount ? `　<span class="s-err">有 ${dupCount} 個檔案的金鑰重複，金鑰絕不能相同</span>` : '');
+    $('keySummary').innerHTML = `已完成 ${okN} / ${list.length} 個檔案的金鑰設定`;
     $('btnExportKeys').disabled = !allOk;
     return allOk;
   }
@@ -457,10 +448,11 @@ d[k>>>24]^e[n>>>16&255]^j[g>>>8&255]^l[h&255]^c[p++],n=d[n>>>24]^e[g>>>16&255]^j
   $('showKey').onchange = applyShowKey;
 
   // ---------- 評分測資加密（內層）----------
-  // 必須與競賽平台 js/index.js 的 TESTDATA_PREFIX、TESTDATA_PEPPER、testdataPassphrase() 完全相同
+  // 必須與競賽平台 js/index.js 的 TESTDATA_PREFIX、testdataPassphrase() 完全相同
+  // 內層密碼＝外層密碼＝該檔金鑰（例如 '0000'）
   const TESTDATA_PREFIX = 'enc:';
-  const TESTDATA_PEPPER = 'FrancisBlocks|TestData|v1';
-  const testdataPassphrase = (key) => 'TC|' + key + '|' + TESTDATA_PEPPER;
+  const DEFAULT_KEY = '0000';
+  const testdataPassphrase = (key) => String(key);
 
   // 找出原始碼中所有 {"data": …} 區塊（括號配對，與平台 parseGradingData 相同），回傳 [{ start, end }]
   // 位於 // 註解行中的（例如格式說明）不算
@@ -570,10 +562,9 @@ d[k>>>24]^e[n>>>16&255]^j[g>>>8&255]^l[h&255]^c[p++],n=d[n>>>24]^e[g>>>16&255]^j
   }
 
   $('btnRun').onclick = async () => {
-    // 執行前再檢查一次：每檔皆有金鑰、兩次一致、彼此不相同
-    if (!validateKeys()) { log('✘ 金鑰設定未通過檢查（需全部填寫、兩次一致且彼此不同）', 'err'); return; }
+    // 執行前再檢查一次：每檔皆有金鑰、兩次一致（各檔金鑰可以相同，預設皆為 0000）
+    if (!validateKeys()) { log('✘ 金鑰設定未通過檢查（需全部填寫且兩次一致）', 'err'); return; }
     const keys = state.examList.map((_, i) => $('k' + i).value);
-    if (new Set(keys).size !== keys.length) { log('✘ 金鑰不可相同', 'err'); return; }
     const varName = VAR_NAME;   // 固定名稱，不讀取畫面欄位
 
     // 跳出視窗選擇存放加密檔的資料夾（不支援的瀏覽器改以下載輸出）
