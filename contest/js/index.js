@@ -2580,11 +2580,10 @@ document.addEventListener('DOMContentLoaded', function() {
 	//  題庫檔整檔以競賽代碼加密（外層）；檔案中每一筆評分測資另外加密（內層），格式 "enc:密文"。
 	//  題庫載入、匯入題目、存進 localStorage 時，測資都維持密文；
 	//  只有按「正式評分」時才在記憶體中解密，交給評分用的隱藏 iframe 比對，評分結束即丟棄。
-	//  內層金鑰由競賽代碼加上 TESTDATA_PEPPER 組成；TESTDATA_PEPPER 必須與後台 encryptTestbank.html 完全相同。
+	//  內層密碼與外層密碼相同，都是競賽代碼本身（例如 '0000'）；必須與後台 encryptTestbank.html 的 testdataPassphrase() 一致。
 	//  （未加密的舊題庫仍可評分，以便相容）
 	var TESTDATA_PREFIX = 'enc:';
-	var TESTDATA_PEPPER = 'FrancisBlocks|TestData|v1';
-	function testdataPassphrase(key) { return 'TC|' + key + '|' + TESTDATA_PEPPER; }
+	function testdataPassphrase(key) { return String(key); }
 
 	// 解密單筆測資；未加密的舊格式原樣傳回；金鑰錯誤丟出例外
 	function decryptTestCase(text) {
