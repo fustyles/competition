@@ -253,7 +253,7 @@ var ExamLogin = (function () {
 	// 回傳預設組別在 CONTEST_GROUPS 中的位置（兩組的值可能相同，所以用位置選取，不用值）
 	function defaultGroupIndex() { var n = new Date().getHours() < 12 ? '國小組' : '國中組'; for (var i = 0; i < CONTEST_GROUPS.length; i++) if (CONTEST_GROUPS[i].name === n) return i; return 0; }
 	// 登錄畫面預設試題代碼（此為競賽代碼 0000、第 1～6 題的代碼，不需要時改為 ''）
-	var DEFAULT_QUESTION_CODE = '790180';
+	var DEFAULT_QUESTION_CODE = '580008';
 
 	var unlocked = null;      // [{ name, file, contest }]，登錄成功後才有值
 	var account  = '';
