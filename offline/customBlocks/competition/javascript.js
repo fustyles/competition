@@ -101,7 +101,7 @@ Blockly.JavaScript['text_join_scratch'] = function(block) {
 
   var code;
   
-  code = text1+'+'+text2;
+  code = 'String('+text1+')+String('+text2+')';
   return [code, Blockly.JavaScript.ORDER_FUNCTION_CALL];
 };
 
