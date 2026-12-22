@@ -1819,23 +1819,35 @@ document.addEventListener('DOMContentLoaded', function() {
 	  var formatOutput = function (text) {
 		return text.replace(/ /g,"&nbsp;").replace(/\n/g, "<br>");
 	  };
+	  // 執行結果上方欄位：輸入資料以藍色、輸出資料以紅色顯示（訊息視窗的顏色見 index.html）
+	  var IO_COLOR_STYLE = '<style>.io-in{color:#1D4ED8;}.io-out{color:#DC2626;}</style>';
+	  // 取得執行中 iframe 的內容（保留輸入／輸出的顏色標記，去除程式碼），沒有內容時回傳 ''
+	  var bodyHtml = function () {
+		try {
+			var body = iframe.contentWindow.document.body;
+			if (!body || !body.innerText.trim()) return '';
+			var copy = body.cloneNode(true);
+			[].forEach.call(copy.querySelectorAll('script,style'), function (el) { el.remove(); });
+			return copy.innerHTML.replace(/^\s+|\s+$/g, '');
+		} catch (e) { return ''; }
+	  };
 	  var end = function (html, note) {
 		if (finished) return;
 		finished = true;
 		RunWatch.finish();
 		container.remove();               // 清除執行中的 iframe
 		showQuestionTab('output');        // 執行結束才切換到「執行結果」
-		iframeWrite("iframe_output", html);
+		iframeWrite("iframe_output", IO_COLOR_STYLE + html);
 		if (note) consoleMirror('<span style="color:#B91C1C;font-weight:bold;">' + note + '</span>', true);
 	  };
 
 	  // 逾時：強制停止並提示
 	  RunWatch.start(msgText('RUN_WATCH_RUNNING', '程式執行中'), function () {
-		var out = bodyText();
-		end((out ? formatOutput(out) + '<br>' : '') + runMessageHtml('timeout'), escHtml(msgText('RUN_MSG_TIMEOUT', '⏱ 執行超過 %1 秒，已強制停止', Math.round(RUN_TIMEOUT_MS / 1000))));
+		var out = bodyHtml();
+		end((out ? out + '<br>' : '') + runMessageHtml('timeout'), escHtml(msgText('RUN_MSG_TIMEOUT', '⏱ 執行超過 %1 秒，已強制停止', Math.round(RUN_TIMEOUT_MS / 1000))));
 	  }, function () {
-		var out = bodyText();
-		end((out ? formatOutput(out) + '<br>' : '') + runMessageHtml('stopped'), escHtml(msgText('RUN_MSG_STOPPED', '⏹ 已手動停止執行')));
+		var out = bodyHtml();
+		end((out ? out + '<br>' : '') + runMessageHtml('stopped'), escHtml(msgText('RUN_MSG_STOPPED', '⏹ 已手動停止執行')));
 	  });
 
 	  var checkFinish = function () {
@@ -1843,12 +1855,12 @@ document.addEventListener('DOMContentLoaded', function() {
 		var body = null;
 		try { body = iframe.contentWindow.document.body; } catch (e) {}
 		if (body && iframe.title == "ok") {
-		  end(formatOutput(body.innerText));
+		  end(bodyHtml());
 		} else if (body && iframe.title == "err") {
 		  var err = iframe.getAttribute('data-error') || '';
 		  if (err === '__RUN_TIMEOUT__') { RunWatch.timeout(); return; }   // 迴圈中的時間檢查已逾時
-		  var out = body.innerText;
-		  end((out ? formatOutput(out) + '<br>' : '') + runMessageHtml('error', err), escHtml(msgText('RUN_MSG_ERROR', '❌ 程式執行發生錯誤，已停止') + (err ? '：' + err : '')));
+		  var out = bodyHtml();
+		  end((out ? out + '<br>' : '') + runMessageHtml('error', err), escHtml(msgText('RUN_MSG_ERROR', '❌ 程式執行發生錯誤，已停止') + (err ? '：' + err : '')));
 		} else {
 		  setTimeout(checkFinish, 100);
 		}
