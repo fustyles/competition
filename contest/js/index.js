@@ -2209,8 +2209,8 @@ document.addEventListener('DOMContentLoaded', function() {
 	  var formatOutput = function (text) {
 		return text.replace(/ /g,"&nbsp;").replace(/\n/g, "<br>");
 	  };
-	  // 執行結果上方欄位：輸入資料以藍色、輸出資料以墨綠色顯示（顏色只套用在這個欄位，訊息視窗維持原樣）
-	  var IO_COLOR_STYLE = '<style>.io-in{color:#1D4ED8;}.io-out{color:#166534;}</style>';
+	  // 執行結果上方欄位：輸入資料以藍色、輸出資料以紅色顯示（顏色只套用在這個欄位，訊息視窗維持原樣）
+	  var IO_COLOR_STYLE = '<style>.io-in{color:#1D4ED8;}.io-out{color:#DC2626;}</style>';
 	  // 取得執行中 iframe 的內容（保留輸入／輸出的顏色標記，去除程式碼），沒有內容時回傳 ''
 	  var bodyHtml = function () {
 		try {
