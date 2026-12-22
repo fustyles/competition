@@ -226,9 +226,11 @@ Copyright 2026 Taiwan (ChungYi Fu)
 		}
 		#javascript_content.has-console #iframe_output.qtab-active ~ #consoleLog { display: flex; }
 		#javascript_content #console_header { cursor: default; height: 26px; }
-		/* 訊息視窗文字：訊息（輸出至訊息視窗積木）為橙色；輸入、輸出由 index.js 另外包成黑色 */
+		/* 訊息視窗文字：訊息（輸出至訊息視窗積木）為橙色；輸入為藍色、輸出為墨綠色（與執行結果上方欄位相同，見 index.js 的 IO_COLOR_STYLE） */
 		#javascript_content #console_output { color: #E67E00; }
 		#javascript_content #console_output .console-io { color: #000; }
+		#javascript_content #console_output .io-in { color: #1D4ED8; }
+		#javascript_content #console_output .io-out { color: #166534; }
 		/* 每筆輸入／輸出／訊息各佔一行（區塊元素），隱藏輸入輸出時不會留下空行 */
 		#javascript_content #console_output .console-io,
 		#javascript_content #console_output .console-msg { display: block; }
