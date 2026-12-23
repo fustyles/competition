@@ -211,7 +211,7 @@ function qcDecode(code, key) {
 		for (var n = 1; n <= total; n++) {
 			var tr = document.createElement('tr');
 			tr.innerHTML = '<td class="no">' + n + '</td>' +
-				'<td><input type="text" class="qname" data-no="' + n + '" placeholder="第 ' + n + ' 題題目名稱"></td>' +
+				'<td><input type="text" class="qname" data-no="' + n + '"></td>' +
 				'<td class="pick"><input type="checkbox" class="qpick" data-no="' + n + '" aria-label="第 ' + n + ' 題抽中"></td>';
 			tr.querySelector('.qname').value = names[n - 1] || '';
 			tr.querySelector('.qpick').checked = kept.indexOf(n) >= 0;
