@@ -86,17 +86,17 @@
 			</div>
 		</div>
 		<table>
-			<thead><tr><th>題號</th><th>題目名稱</th><th>抽中</th></tr></thead>
+			<thead><tr><th>題號</th><th>題目資訊</th><th>抽中</th></tr></thead>
 			<tbody id="rows"></tbody>
 		</table>
 		<div class="btns">
 			<button type="button" class="primary" id="draw">🎲 亂數抽籤</button>
 			<button type="button" id="clearPick">清除勾選</button>
-			<button type="button" id="importNames">📄 匯入題目名稱</button>
-			<button type="button" id="clearNames">清空題目名稱</button>
+			<button type="button" id="importNames">📄 匯入題目資訊</button>
+			<button type="button" id="clearNames">清空題目資訊</button>
 			<input type="file" id="importFile" accept=".txt,.csv,text/plain,text/csv" style="display:none">
 		</div>
-		<p class="note">匯入題目名稱：選擇 txt 或 csv 檔，每行一題，格式為「題號,題目名稱」（第一行若是標題列會自動略過；Excel 存的 csv 也可以）。<br>按「亂數抽籤」會隨機抽出 5 題。也可以直接手動勾選題目（題數不限），抽籤後也能再勾選或取消，代碼會立即更新。題目名稱只存在這台電腦的瀏覽器中，方便下次開啟。</p>
+		<p class="note">匯入題目資訊：選擇 txt 或 csv 檔，每行一題，格式為「題號,題目資訊」（第一行若是標題列會自動略過；Excel 存的 csv 也可以）。<br>按「亂數抽籤」會隨機抽出 5 題。也可以直接手動勾選題目（題數不限），抽籤後也能再勾選或取消，代碼會立即更新。題目資訊只存在這台電腦的瀏覽器中，方便下次開啟。</p>
 	</section>
 
 	<div class="side">
@@ -199,7 +199,7 @@ function qcDecode(code, key) {
 
 	var nameEls = [], pickEls = [];
 
-	// 依題目數重新列出題目；保留原本的題目名稱與勾選狀態
+	// 依題目數重新列出題目；保留原本的題目資訊與勾選狀態
 	function buildRows() {
 		var kept = picked();
 		rowsEl.innerHTML = '';
@@ -274,7 +274,7 @@ function qcDecode(code, key) {
 		pickEls.forEach(function (c) { c.checked = false; }); update();
 	});
 	document.getElementById('clearNames').addEventListener('click', function () {
-		if (!confirm('確定清空全部題目名稱？')) return;
+		if (!confirm('確定清空全部題目資訊？')) return;
 		names = []; nameEls.forEach(function (e) { e.value = ''; }); saveNames(); update();
 	});
 	keyEl.addEventListener('input', update);
@@ -291,7 +291,7 @@ function qcDecode(code, key) {
 		}
 	});
 
-	// ===== 匯入題目名稱（txt / csv，每行「題號,題目名稱」）=====
+	// ===== 匯入題目資訊（txt / csv，每行「題號,題目資訊」）=====
 	// 檔案編碼：先以 UTF-8 解讀，失敗時改用 Big5（Windows 中文版 Excel 另存 csv 的預設編碼）
 	function decodeText(buf) {
 		try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
@@ -323,7 +323,7 @@ function qcDecode(code, key) {
 			if (!line.trim()) return;
 			var cols = splitCsvLine(line);
 			var noText = toHalfDigits(cols[0] || '').trim();
-			var name = cols.slice(1).join(',').trim();   // 題目名稱中若有逗號（未加引號）也保留
+			var name = cols.slice(1).join(',').trim();   // 題目資訊中若有逗號（未加引號）也保留
 			var m = noText.match(/\d+/);
 			if (!m) { if (i > 0 || !/題號|編號|no/i.test(noText)) skipped.push((i + 1) + '：' + line.trim()); return; }   // 第一行標題列略過不提示
 			var no = Number(m[0]);
@@ -331,12 +331,12 @@ function qcDecode(code, key) {
 			found[no] = name;
 		});
 		var nos = Object.keys(found);
-		if (!nos.length) { alert('檔案中找不到「題號,題目名稱」格式的資料，沒有匯入。'); return; }
+		if (!nos.length) { alert('檔案中找不到「題號,題目資訊」格式的資料，沒有匯入。'); return; }
 		var filled = names.filter(function (t) { return String(t || '').trim(); }).length;
-		if (filled && !confirm('將以檔案內容覆蓋 ' + nos.length + ' 題的題目名稱（檔案中沒有的題號維持不變），確定匯入？')) return;
+		if (filled && !confirm('將以檔案內容覆蓋 ' + nos.length + ' 題的題目資訊（檔案中沒有的題號維持不變），確定匯入？')) return;
 		nos.forEach(function (no) { names[no - 1] = found[no]; nameEls[no - 1].value = found[no]; });
 		saveNames(); update();
-		var msg = '已匯入 ' + nos.length + ' 題題目名稱。';
+		var msg = '已匯入 ' + nos.length + ' 題題目資訊。';
 		if (skipped.length) msg += '\n\n以下 ' + skipped.length + ' 行格式不符，已略過：\n' + skipped.slice(0, 10).join('\n') + (skipped.length > 10 ? '\n…' : '');
 		alert(msg);
 	}
